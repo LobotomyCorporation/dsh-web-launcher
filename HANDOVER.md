@@ -166,7 +166,7 @@ v1.22 已提交（347290c），另有验收记录提交 65691f6（docs：记录 
 
 v1.23 已提交（3003ee5），已推送 origin/main 并打 tag v1.23，GitHub Release 已发布。
 
-v1.24 本次提交，提交信息：
+v1.24 已提交（953432d），已推送 origin/main、打 tag v1.24 并发布 GitHub Release（附件 DSH-Web-Launcher-portable-v1.24.zip，69,733 字节）；提交信息：
 
 ~~~text
 v1.24：手动开页等 token 就绪再开（开机后第一次点开不再弹令牌警告）+ 文档与便携包

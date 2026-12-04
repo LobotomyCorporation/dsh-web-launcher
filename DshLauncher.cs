@@ -37,8 +37,12 @@ namespace DshLauncher
 
         // ---------- 可移植配置：exe 同目录的 launcher.ini ----------
         // 换机器时只改这个文本文件，不用重新编译；不写就按下面的顺序自动探测。
-        public static readonly string IniFile = Path.Combine(
-            Path.GetDirectoryName(Application.ExecutablePath), "launcher.ini");
+        public static readonly string IniFile = Path.Combine(ExeDir, "launcher.ini");
+
+        /// <summary>exe 所在目录。Application.ExecutablePath 退化为驱动器相对路径时 GetDirectoryName 会给 null，
+        /// 那就退到当前目录——总比静态构造抛 ArgumentNullException 让程序起不来强。</summary>
+        internal static readonly string ExeDir =
+            Path.GetDirectoryName(Application.ExecutablePath) ?? Directory.GetCurrentDirectory();
         private static readonly Dictionary<string, string> _ini = LoadIni();
 
         public static string Ini(string key)
@@ -715,7 +719,10 @@ namespace DshLauncher
                 {
                     try
                     {
-                        Directory.CreateDirectory(Path.GetDirectoryName(f));
+                        // GetDirectoryName 对根目录文件会返回 null → CreateDirectory 抛 ArgumentNullException，
+                        // 整条日志就被下面的 catch 吞掉。目录名为空就跳过建目录，直接写。
+                        string dir = Path.GetDirectoryName(f);
+                        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
                         try
                         {
                             if (File.Exists(f) && new FileInfo(f).Length > MaxBytes)
@@ -741,7 +748,7 @@ namespace DshLauncher
         {
             get
             {
-                return Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "logs", "launcher.log");
+                return Path.Combine(Cfg.ExeDir, "logs", "launcher.log");
             }
         }
     }

@@ -63,14 +63,15 @@ namespace DshLauncher
                     return dx / 96f;
             }
             catch { }
+            // GetDC 拿到的 DC 必须还回去，GetDeviceCaps 中途抛异常也不能漏：用 finally。
+            IntPtr dc = GetDC(IntPtr.Zero);
             try
             {
-                IntPtr dc = GetDC(IntPtr.Zero);
                 int dpi = GetDeviceCaps(dc, 88 /*LOGPIXELSX*/);
-                ReleaseDC(IntPtr.Zero, dc);
                 if (dpi > 0) return dpi / 96f;
             }
             catch { }
+            finally { if (dc != IntPtr.Zero) ReleaseDC(IntPtr.Zero, dc); }
             return 1f;
         }
     }

@@ -99,6 +99,10 @@ schtasks /Delete /TN 'DshLauncherInstall' /F | Out-Null
 Remove-Item $cmdPath -Force -ErrorAction SilentlyContinue
 if (-not $copied) { throw 'installed exe did not match the build (hash mismatch) - check ' + $dst }
 
+$fatalLog = Join-Path $env:TEMP '.dsh-launcher\fatal.log'
+$fatalBefore = 0
+if (Test-Path $fatalLog) { $fatalBefore = (Get-Content $fatalLog -ErrorAction SilentlyContinue | Measure-Object -Line).Lines }
+
 Write-Host '[4/5] restarting launcher ...'
 # --silent matters: otherwise the launcher finds the port open and opens a new
 # browser tab on every rebuild.
@@ -122,4 +126,17 @@ $runHash = (Get-FileHash $p.Path -Algorithm SHA256).Hash
 if ($runHash -ne $srcHash) { throw ('running exe hash mismatch: ' + $runHash) }
 $acl = icacls (Join-Path $dst 'DshLauncher.exe') | Select-String 'Mandatory'
 if ($acl) { Write-Host ('  label: ' + $acl.Line.Trim()) }
+
+# 进程存在不等于活着：静态构造失败的进程也会在这一步存在几秒（或者挂在对话框里）。
+# 等一下再看它还在不在，并要求 launcher.log 出现本次 pid 的启动记录、fatal.log 没有新增。
+Start-Sleep -Seconds 3
+$p2 = Get-Process DshLauncher -ErrorAction SilentlyContinue | Where-Object { $_.Id -eq $p.Id }
+if (-not $p2) { throw ('launcher pid ' + $p.Id + ' exited within 3s of startup - check ' + $fatalLog) }
+if (-not $p2.Responding) { Write-Host '  warning: launcher window not responding (a dialog may be open)' }
+$bootLine = Get-Content (Join-Path $state 'launcher.log') -Tail 8 -ErrorAction SilentlyContinue |
+    Where-Object { $_ -like ('*pid=' + $p.Id + ' *') } | Select-Object -First 1
+if (-not $bootLine) { throw ('launcher pid ' + $p.Id + ' left no startup line in launcher.log - check ' + $fatalLog) }
+$fatalAfter = 0
+if (Test-Path $fatalLog) { $fatalAfter = (Get-Content $fatalLog -ErrorAction SilentlyContinue | Measure-Object -Line).Lines }
+if ($fatalAfter -gt $fatalBefore) { throw ('fatal.log grew during startup - check ' + $fatalLog) }
 Get-Content (Join-Path $state 'launcher.log') -Tail 3 -ErrorAction SilentlyContinue

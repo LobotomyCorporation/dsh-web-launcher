@@ -37,12 +37,13 @@ namespace DshLauncher
 
         // ---------- 可移植配置：exe 同目录的 launcher.ini ----------
         // 换机器时只改这个文本文件，不用重新编译；不写就按下面的顺序自动探测。
-        public static readonly string IniFile = Path.Combine(ExeDir, "launcher.ini");
-
         /// <summary>exe 所在目录。Application.ExecutablePath 退化为驱动器相对路径时 GetDirectoryName 会给 null，
-        /// 那就退到当前目录——总比静态构造抛 ArgumentNullException 让程序起不来强。</summary>
+        /// 那就退到当前目录——总比静态构造抛 ArgumentNullException 让程序起不来强。
+        /// 必须声明在 IniFile 之前：静态字段按声明顺序初始化，放后面 ExeDir 就是 null。</summary>
         internal static readonly string ExeDir =
             Path.GetDirectoryName(Application.ExecutablePath) ?? Directory.GetCurrentDirectory();
+
+        public static readonly string IniFile = Path.Combine(ExeDir, "launcher.ini");
         private static readonly Dictionary<string, string> _ini = LoadIni();
 
         public static string Ini(string key)

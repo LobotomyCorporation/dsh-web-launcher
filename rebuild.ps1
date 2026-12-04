@@ -12,6 +12,7 @@
 $ErrorActionPreference = 'Stop'
 $dir   = $PSScriptRoot
 $csc   = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+if (-not (Test-Path $csc)) { throw "csc.exe not found at $csc - install the .NET Framework 4.x SDK/Targeting Pack" }
 $dst   = Join-Path $env:LOCALAPPDATA 'Programs\DshLauncher'
 $state = Join-Path $env:LOCALAPPDATA 'DshLauncher'
 $nl    = [Environment]::NewLine
@@ -85,8 +86,10 @@ exit /b 0
 foreach ($ch in $install.ToCharArray()) { if ([int]$ch -gt 127) { throw 'install script must stay ASCII' } }
 $cmdPath = "$dir\_install.cmd"
 Set-Content -Path $cmdPath -Value $install -Encoding ASCII
-schtasks /Create /TN 'DshLauncherInstall' /TR $cmdPath /SC ONCE /ST 23:59 /F /RL LIMITED | Out-Null
-schtasks /Run /TN 'DshLauncherInstall' | Out-Null
+$i1 = schtasks /Create /TN 'DshLauncherInstall' /TR $cmdPath /SC ONCE /ST 23:59 /F /RL LIMITED 2>&1 | Out-String
+if ($LASTEXITCODE -ne 0) { Remove-Item $cmdPath -Force -ErrorAction SilentlyContinue; throw "schtasks create failed: $i1" }
+$i2 = schtasks /Run /TN 'DshLauncherInstall' 2>&1 | Out-String
+if ($LASTEXITCODE -ne 0) { schtasks /Delete /TN 'DshLauncherInstall' /F 2>&1 | Out-Null; Remove-Item $cmdPath -Force -ErrorAction SilentlyContinue; throw "schtasks run failed: $i2" }
 $copied = Wait-Until {
     $exe = Join-Path $dst 'DshLauncher.exe'
     if (-not (Test-Path $exe)) { return $false }
@@ -119,4 +122,4 @@ $runHash = (Get-FileHash $p.Path -Algorithm SHA256).Hash
 if ($runHash -ne $srcHash) { throw ('running exe hash mismatch: ' + $runHash) }
 $acl = icacls (Join-Path $dst 'DshLauncher.exe') | Select-String 'Mandatory'
 if ($acl) { Write-Host ('  label: ' + $acl.Line.Trim()) }
-Get-Content (Join-Path $state 'launcher.log') -Tail 3
+Get-Content (Join-Path $state 'launcher.log') -Tail 3 -ErrorAction SilentlyContinue

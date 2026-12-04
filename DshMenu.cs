@@ -635,6 +635,10 @@ namespace DshLauncher
                 AuxMenu.Items.RemoveAt(i);
                 ToolStripMenuItem om = old as ToolStripMenuItem;
                 if (om != null && _auxCustom.Contains(om)) continue;   // 代码加的条目要留着复用
+                // 子目录分组的 DropDown 是 AddAuxEntries 里 NewDropDown 建好再赋上去的，不是
+                // ToolStripDropDownItem 自己惰性创建的——.NET 只在后者才顺手释放，外部赋值的
+                // 得我们自己 Dispose（实测：group.Dispose() 后 dd.IsDisposed 仍为 False）。
+                if (om != null && om.HasDropDownItems && om.DropDown != null) { try { om.DropDown.Dispose(); } catch { } }
                 old.Dispose();
             }
 

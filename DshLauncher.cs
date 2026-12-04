@@ -646,6 +646,7 @@ namespace DshLauncher
                 using (ManagementObjectCollection list = s.Get())
                 {
                     foreach (ManagementObject o in list)
+                    using (o)
                     {
                         int pid = ToInt(o["ProcessId"]);
                         string cmdline = Convert.ToString(o["CommandLine"]);
@@ -678,7 +679,8 @@ namespace DshLauncher
                 using (ManagementObjectSearcher s = new ManagementObjectSearcher(
                     "SELECT ProcessId,ParentProcessId,CommandLine FROM Win32_Process WHERE ParentProcessId=" + parentPid))
                 using (ManagementObjectCollection list = s.Get())
-                    foreach (ManagementObject o in list) NoteChild(ToInt(o["ProcessId"]), Convert.ToString(o["CommandLine"]));
+                    foreach (ManagementObject o in list)
+                        using (o) NoteChild(ToInt(o["ProcessId"]), Convert.ToString(o["CommandLine"]));
             }
             catch { }
         }
@@ -1448,6 +1450,7 @@ namespace DshLauncher
                     "SELECT ProcessId,CommandLine FROM Win32_Process WHERE Name='node.exe'"))
                 {
                     foreach (ManagementBaseObject o in s.Get())
+                    using (o)
                     {
                         string cl = o["CommandLine"] as string;
                         if (cl == null) continue;
@@ -2100,6 +2103,9 @@ namespace DshLauncher
 
             bool createdMutex;
             Mutex mx = new Mutex(true, @"Local\DshWebLauncher.Single", out createdMutex);
+            using (mx)
+            using (openEvt)
+            {
             if (!createdMutex)
             {
                 try { openEvt.Set(); } catch { }
@@ -2120,7 +2126,7 @@ namespace DshLauncher
             t.Start();
 
             Application.Run(app);
-            GC.KeepAlive(mx);
+            }   // using mx / openEvt：互斥体活到主循环结束，第二实例路径也走这里释放
         }
     }
 }

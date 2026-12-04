@@ -126,6 +126,7 @@ $runHash = (Get-FileHash $p.Path -Algorithm SHA256).Hash
 if ($runHash -ne $srcHash) { throw ('running exe hash mismatch: ' + $runHash) }
 $acl = icacls (Join-Path $dst 'DshLauncher.exe') | Select-String 'Mandatory'
 if ($acl) { Write-Host ('  label: ' + $acl.Line.Trim()) }
+elseif ($dir -ne $dst) { throw 'Medium integrity label missing on installed copy - explorer double-click would hit UAC' }   # 便携模式原地安装不经过 Medium 副本，跳过
 
 # 进程存在不等于活着：静态构造失败的进程也会在这一步存在几秒（或者挂在对话框里）。
 # 等一下再看它还在不在，并要求 launcher.log 出现本次 pid 的启动记录、fatal.log 没有新增。

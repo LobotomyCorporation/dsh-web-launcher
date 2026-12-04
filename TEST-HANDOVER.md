@@ -1,7 +1,7 @@
 # WorkBuddy 测试交接：B5 + QuitAll
 
 > 交接时间：2026-11-20 13:28（Asia/Shanghai）
-> 仓库：D:\DSH_WorkSpace\Default_WorkSpace\dsh-launcher
+> 仓库：LobotomyCorporation/dsh-web-launcher
 > 版本：v1.19（代码提交 2284d47）
 > 当前运行快照：启动器 pid=1284；dsh web 监听 127.0.0.1:3080（node pid=28652）；host.pid 为 cmd=13892 / port=3080 / started=2026-11-20T09:40:09
 > 任务：验证 B5（非中文 Windows + 中文路径）和 QuitAll（退出启动器并停止服务）；只测试，不改代码、不提交、不重打包。

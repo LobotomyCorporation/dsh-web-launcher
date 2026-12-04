@@ -537,7 +537,7 @@ v1.3 之后支持在 `launcher.ini` 里写 `dsh=` 指向任意 dsh 命令（很�
 `GET https://opencode.ai/inference/go/openai/v1/models` → 32 个 chat 模型，每个模型带
 `id / name / limit.context / modalities.input / cost / go.monthly_usage.go`。
 
-**改动**（都在 `D:\DSH_WorkSpace\Default_WorkSpace\opencode-go-proxy`，不是本仓库）：
+**改动**（都在 opencode-go-proxy 仓库，不是本仓库）：
 
 - `proxy.mjs`：启动先 `listen` 再同步清单，WorkBuddy 不用等网络；打印「模型名称 / 显示名 / 上下文 / 月额度 / 图片」五列，模型名可直接复制。
 - 同步失败回落到同目录 `models.json` 缓存（上次成功结果），再失败只给默认模型并提示原因；新增 `--list` 只打印清单、不占端口。

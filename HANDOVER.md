@@ -2,7 +2,7 @@
 
 > 日期：2026-12-04
 > 版本：v1.24（第十八轮补丁：手动开页也等 token 就绪再开——开机自启后第一次点开不再弹「没找到登录令牌」；v1.23/v1.22/v1.21/v1.20 记录保留）
-> 仓库：D:\DSH_WorkSpace\Default_WorkSpace\dsh-launcher
+> 仓库：LobotomyCorporation/dsh-web-launcher（本地克隆到任意目录均可，本文命令在仓库根目录执行）
 > 安装位置：%LOCALAPPDATA%\Programs\DshLauncher\
 > 当前运行：启动器 pid=5708（2026-12-04 09:00:26 启动，exe `9F69B70B…`），dsh web 监听 3080（node pid=8992），host.pid 记录 cmd=45384 / port=3080 / started=2026-12-04T08:28:17
 
@@ -98,7 +98,7 @@ v1.18 是全量 review 修复（异步启停、状态机、按端口收进程）
 构建命令：
 
 ~~~powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "D:\DSH_WorkSpace\Default_WorkSpace\dsh-launcher\rebuild.ps1"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\rebuild.ps1"
 ~~~
 
 本次结果（v1.24）：

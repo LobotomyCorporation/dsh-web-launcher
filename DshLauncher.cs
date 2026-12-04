@@ -1057,20 +1057,23 @@ namespace DshLauncher
                 {
                     foreach (ManagementBaseObject o in s.Get())
                     {
-                        string cl = o["CommandLine"] as string;
-                        if (cl == null) continue;
-                        if (cl.IndexOf(@"dsh\lib\bin.js", StringComparison.OrdinalIgnoreCase) < 0) continue;
-                        if (cl.IndexOf(" web", StringComparison.OrdinalIgnoreCase) < 0) continue;
-                        // 只找当前端口的那一个，否则多端口并存时会显示别的实例的启动时间。
-                        if (!CommandLineHasPort(cl, Cfg.Port)) continue;
-                        string cd = o["CreationDate"] as string;
-                        if (cd == null) continue;
-                        try
+                        using (o)
                         {
-                            DateTime t = ManagementDateTimeConverter.ToDateTime(cd);
-                            if (!latest.HasValue || t > latest.Value) latest = t;
+                            string cl = o["CommandLine"] as string;
+                            if (cl == null) continue;
+                            if (cl.IndexOf(@"dsh\lib\bin.js", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                            if (cl.IndexOf(" web", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                            // 只找当前端口的那一个，否则多端口并存时会显示别的实例的启动时间。
+                            if (!CommandLineHasPort(cl, Cfg.Port)) continue;
+                            string cd = o["CreationDate"] as string;
+                            if (cd == null) continue;
+                            try
+                            {
+                                DateTime t = ManagementDateTimeConverter.ToDateTime(cd);
+                                if (!latest.HasValue || t > latest.Value) latest = t;
+                            }
+                            catch { }
                         }
-                        catch { }
                     }
                 }
                 return latest;
@@ -1361,8 +1364,11 @@ namespace DshLauncher
                 {
                     foreach (ManagementBaseObject o in s.Get())
                     {
-                        string cl = o["CommandLine"] as string;
-                        if (cl != null) return cl;
+                        using (o)
+                        {
+                            string cl = o["CommandLine"] as string;
+                            if (cl != null) return cl;
+                        }
                     }
                 }
             }
@@ -1410,10 +1416,11 @@ namespace DshLauncher
                     if (cmdPid > 0 && (recordedPort == 0 || recordedPort == Cfg.Port))
                     {
                         string cl = CmdLineOf(cmdPid);
-                        // 只认我们自己写的那条批处理，避免 pid 复用误杀别人的进程
+                        // 只认我们自己写的那条批处理，避免 pid 复用误杀别人的进程。
+                        // 不能只看 "dsh"：任何命令行里带 dsh 的进程（包括用户自己开的终端）都会被当成宿主收掉。
+                        string ownScript = Path.GetFileName(Cfg.CmdFile);
                         if (cl != null &&
-                            (cl.IndexOf("start-dsh-web", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                             cl.IndexOf("dsh", StringComparison.OrdinalIgnoreCase) >= 0))
+                            cl.IndexOf(ownScript, StringComparison.OrdinalIgnoreCase) >= 0)
                         {
                             pids.Add(cmdPid);
                             Log.Write("按 host.pid 收进程树：" + cmdPid + " → " + (cl.Length > 90 ? cl.Substring(0, 90) + "…" : cl));
@@ -1693,6 +1700,7 @@ namespace DshLauncher
             Log.Write("启动器退出（服务保持运行）");
             try { _timer.Stop(); } catch { }
             try { _ni.Visible = false; } catch { }
+            _portWatchStop = true;
             ExitThread();
         }
 
@@ -1733,6 +1741,7 @@ namespace DshLauncher
                 {
                     Log.Write("已关闭 " + n + " 个 dsh web 进程，启动器退出");
                     try { _ni.Visible = false; } catch { }
+                    _portWatchStop = true;
                     ExitThread();
                 });
             });
@@ -1794,16 +1803,19 @@ namespace DshLauncher
         /// 不会立刻收到 RST，而是要耗满超时（实测 700ms），停止服务后每秒一次的探测
         /// 就把 UI 线程吃掉七成，托盘菜单鼠标划过要等半秒才加深——这就是"不跟手"。
         /// </summary>
+        private static volatile bool _portWatchStop;   // 启动器退出时置位，端口探测循环才会结束
         private static void StartPortWatch()
         {
             if (Interlocked.CompareExchange(ref _portWatchStarted, 1, 0) != 0) return;
             ThreadPool.QueueUserWorkItem(delegate
             {
-                while (true)
+                while (!_portWatchStop)
                 {
                     bool up = PortOpenTimed(350);
                     _portUp = up;
-                    try { Thread.Sleep(up ? 900 : 350); } catch { }
+                    // 分段睡眠：退出时不用等满一整轮就能离开循环
+                    for (int slept = 0; slept < (up ? 900 : 350) && !_portWatchStop; slept += 100)
+                        Thread.Sleep(100);
                 }
             });
         }
@@ -2012,6 +2024,9 @@ namespace DshLauncher
             catch { }
         }
 
+        // Main 里解析到的 --silent：启动失败时决定弹框还是只写日志（登录自启时没人点对话框）
+        private static bool _silentArg;
+
         [STAThread]
         private static void Main(string[] args)
         {
@@ -2026,12 +2041,16 @@ namespace DshLauncher
             catch (Exception ex)
             {
                 Fatal(ex);
-                MessageBox.Show("DSH 启动器启动失败：\n\n" + ex.Message + "\n\n详情见 " +
-                    Path.Combine(Path.GetTempPath(), ".dsh-launcher", "fatal.log"),
-                    "DSH 启动器", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                string detail = "DSH 启动器启动失败：\n\n" + ex.Message + "\n\n详情见 " +
+                    Path.Combine(Path.GetTempPath(), ".dsh-launcher", "fatal.log");
+                // 登录自启（--silent）没有人守着点掉对话框：弹了只会让进程挂在对话框里，
+                // 托盘上却什么都没有。改写成日志，下一次双击 exe 才会看到提示。
+                if (_silentArg) Log.Write(detail.Replace("\n", " "));
+                else MessageBox.Show(detail, "DSH 启动器", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
+        /// <summary>已运行就唤起，未运行就静默拉起；第二个实例走这里。</summary>
         private static void RunMain(string[] args)
         {
             Log.Write("=== 进程启动 pid=" + Process.GetCurrentProcess().Id + " ===");
@@ -2041,7 +2060,7 @@ namespace DshLauncher
             for (int i = 0; i < args.Length; i++)
             {
                 string s = args[i].ToLowerInvariant();
-                if (s == "--silent" || s == "/silent") silent = true;
+                if (s == "--silent" || s == "/silent") { silent = true; _silentArg = true; }
                 else if (s.StartsWith("--port="))
                 {
                     int p;

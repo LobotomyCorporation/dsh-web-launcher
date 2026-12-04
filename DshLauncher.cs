@@ -764,6 +764,8 @@ namespace DshLauncher
         private DateTime _lastOpenAt = DateTime.MinValue;
         private string _lastOpenUrl = "";
         private bool _tokenWarned;
+        private bool _openPending;              // 手动开页已在后台等令牌，期间再次点击不再排队
+        private int _openSeq;                   // 每次排队开页自增，旧的后台等待不得清掉新的排队标记
         private float _menuScale = 1f;   // 菜单已套用的 DPI 比例（Create 里先按 1.0 建）
         private DateTime? _runningSince;        // 服务这次真正开始运行的时间（本地时间）
         private bool _runningSinceTried;        // 已经找过一次启动时间，找不到就不再反复查 WMI
@@ -800,7 +802,7 @@ namespace DshLauncher
             _ni.Visible = true;
             _ni.DoubleClick += delegate
             {
-                if (PortOpen()) OpenUi();
+                if (PortOpen()) OpenWhenReady(60000);
                 else { if (_silent) _silent = false; StartHost(); }
             };
 
@@ -809,7 +811,7 @@ namespace DshLauncher
             // 只要用户动了托盘菜单，就说明这次是「有人在用」，静默标记一律作废——
             // 否则开机自启（--silent）起来的实例被点「重启服务」后不会打开页面。
             MenuSpec spec = DshMenu.Create(
-                delegate { _silent = false; OpenUi(); },
+                delegate { _silent = false; OpenWhenReady(60000); },
                 delegate { _silent = false; RestartHost(); },
                 delegate { _silent = false; StopHost(true); },
                 delegate { ToggleAutostart(); },
@@ -1488,7 +1490,42 @@ namespace DshLauncher
             Log.Write("重复双击：唤起已有实例");
             _silent = false;
             if (!PortOpen()) StartHost();
-            else { _browserOpenedThisRun = true; OpenUi(); }
+            else { _browserOpenedThisRun = true; OpenWhenReady(60000); }
+        }
+
+        /// <summary>
+        /// 手动开页入口（托盘双击、菜单「打开界面」、第二实例）：端口通 ≠ 能进。
+        /// dsh web 先把端口 bind 上，起完 MCP 子进程和插件才最后打印带 token 的地址，
+        /// 冷启动实测端口就绪后还要 ~20 秒；这段窗口里直接开页只会拿到裸地址（authentication required）。
+        /// 所以：日志里已有 token 就立刻开；没有就后台等（最多 ms 毫秒），等到了再开。
+        /// </summary>
+        private void OpenWhenReady(int ms)
+        {
+            if (Cfg.ReadTokenUrl() != null) { OpenUi(); return; }
+            int seq;
+            lock (_lock)
+            {
+                if (_openPending) { Log.Write("已在等登录令牌，忽略重复的开页请求"); return; }
+                _openPending = true;
+                seq = ++_openSeq;
+            }
+            int run = _runToken;
+            Log.Write("日志里还没有带 token 的地址，等它就绪再开页（最多 " + (ms / 1000) + " 秒）");
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string readyUrl = null;
+                try { readyUrl = Cfg.WaitReadyUrl(ms); } catch { }
+                Post(delegate
+                {
+                    lock (_lock)
+                    {
+                        if (seq != _openSeq) return;      // 后面又排了新的等待，这次结果作废
+                        _openPending = false;
+                        if (run != _runToken || _state != St.Running) return;
+                    }
+                    OpenUi(readyUrl);
+                });
+            });
         }
 
         private void OpenUi(string url = null)

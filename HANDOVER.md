@@ -1,14 +1,14 @@
 # DSH Web 启动器 — 交接文档
 
-> 日期：2026-11-20
-> 版本：v1.23（第十七轮补丁：全面 review 收尾——启动去重不再持锁做 700ms 阻塞探测；令牌警告每轮启动一次；v1.22/v1.21/v1.20 记录保留）
+> 日期：2026-12-04
+> 版本：v1.24（第十八轮补丁：手动开页也等 token 就绪再开——开机自启后第一次点开不再弹「没找到登录令牌」；v1.23/v1.22/v1.21/v1.20 记录保留）
 > 仓库：D:\DSH_WorkSpace\Default_WorkSpace\dsh-launcher
 > 安装位置：%LOCALAPPDATA%\Programs\DshLauncher\
-> 当前运行：启动器 pid=6832（21:20:44 启动，exe `DA9A9080…`），dsh web 监听 3080（node pid=13228），host.pid 记录 cmd=17932 / port=3080 / started=2026-11-20T21:04:14
+> 当前运行：启动器 pid=5708（2026-12-04 09:00:26 启动，exe `9F69B70B…`），dsh web 监听 3080（node pid=8992），host.pid 记录 cmd=45384 / port=3080 / started=2026-12-04T08:28:17
 
 ## 1. 这次做了什么
 
-v1.18 是全量 review 修复（异步启停、状态机、按端口收进程）；v1.19 补掉 B2「启动失败干等 120 秒」；v1.20 收掉最后一个 UI 冻结点——B1 停止/退出期间的菜单卡顿（QuitAll 后台化、停止中跳过端口探测、防重入，见 §1.6）；v1.21 修「没找到登录令牌」——端口就绪后不再固定等 8 秒，而是等 token 地址落盘并探活通过再开页（见 §1.7）；v1.22 修「DSH 停止后菜单不跟手」——端口探测移到后台缓存，并加入启动观测 BootTrace（见 §1.8、§1.9）；v1.23 全面 review 收尾——启动去重不再持锁做 700 ms 阻塞探测，DshMenu.cs 通读无新发现（见 §1.10）。
+v1.18 是全量 review 修复（异步启停、状态机、按端口收进程）；v1.19 补掉 B2「启动失败干等 120 秒」；v1.20 收掉最后一个 UI 冻结点——B1 停止/退出期间的菜单卡顿（QuitAll 后台化、停止中跳过端口探测、防重入，见 §1.6）；v1.21 修「没找到登录令牌」——端口就绪后不再固定等 8 秒，而是等 token 地址落盘并探活通过再开页（见 §1.7）；v1.22 修「DSH 停止后菜单不跟手」——端口探测移到后台缓存，并加入启动观测 BootTrace（见 §1.8、§1.9）；v1.23 全面 review 收尾——启动去重不再持锁做 700 ms 阻塞探测，DshMenu.cs 通读无新发现（见 §1.10）；v1.24 手动开页也等 token 就绪再开（见 §1.11）。
 
 ### 1.1 启动失败快失败（B2，v1.19）
 
@@ -86,6 +86,13 @@ v1.18 是全量 review 修复（异步启停、状态机、按端口收进程）
 - 小修 2 处：`_tokenWarned` 每轮启动重置（令牌警告从进程一次改为每轮一次）；`_quitting` 字段行注释错位归位。
 - `DshMenu.cs` 全部 960 行通读后未发现问题；其余子系统核对结论与 PROJECT-REPORT §5.17 一致。
 
+### 1.11 手动开页也等 token（v1.24，本轮）
+
+- 现象：重启电脑后启动器自启、指示灯变绿，第一次双击图标打开的是裸地址并弹「没找到登录令牌」，第二次才正常（用户 2026-12-04 反馈）。
+- 根因：v1.21 的 token 等待只接在自动开页路径上；托盘双击、菜单「打开界面」、第二实例三个手动入口直接 `OpenUi()`。开机自启是静默模式不自动开页，用户点击正好落在「端口通、token 未落盘」的 ~20 秒窗口。证据见 PROJECT-REPORT §5.18。
+- 改动：新增 `OpenWhenReady(60000)` —— 日志已有 token 立即开，没有就后台等并在封送回 UI 前校验轮次/状态；三个入口改调它，重复点击只排队一次。`DshLauncher.cs` 2099 行。
+- 验证：编译零警告、2026-12-04 09:00:26 rebuild 通过（sha `9F69B70B…`、pid=5708）；开机后第一次点开的实机验证待下次重启。
+
 ## 2. 构建与验证
 
 构建命令：
@@ -94,7 +101,14 @@ v1.18 是全量 review 修复（异步启停、状态机、按端口收进程）
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "D:\DSH_WorkSpace\Default_WorkSpace\dsh-launcher\rebuild.ps1"
 ~~~
 
-本次结果（v1.23）：
+本次结果（v1.24）：
+
+- 2026-12-04 09:00:26 五步全部通过。
+- 源码 exe / 安装 exe / dist exe 的 SHA-256 均为 9F69B70B92BE2121606602E1812F1D41B5F771BC569CF618D22278FDCC18CCBE。
+- 安装进程 pid=5708，Medium 完整性标签正常；dsh web 未动（node pid=8992 监听 3080，host.pid cmd=45384 / started=2026-12-04T08:28:17）。
+- 便携包 v1.24：69,733 字节，4 个文件（exe 136,192 / diagnose.cmd 1,367 / launcher.ini 614 / 使用说明.txt 3,664）。
+
+v1.23 结果（保留）：
 
 - 2026-11-20 21:20:44 五步全部通过。
 - 源码 exe / 安装 exe 的 SHA-256 均为 DA9A908086B05D7D95D2928A982E4D53E57CFF02402F3CD1F0991532DA041FA5；dist exe 同 hash。
@@ -150,47 +164,50 @@ v1.21：等 ready 再开页（等 token 落盘 + HTTP 探活通过才开浏览�
 
 v1.22 已提交（347290c），另有验收记录提交 65691f6（docs：记录 v1.22 停止后菜单手感的实机验收）。
 
-v1.23 本次提交，提交信息：
+v1.23 已提交（3003ee5），已推送 origin/main 并打 tag v1.23，GitHub Release 已发布。
+
+v1.24 本次提交，提交信息：
 
 ~~~text
-v1.23：全面 review 收尾（启动去重去锁内探测、令牌警告每轮重置）+ 文档与便携包
+v1.24：手动开页等 token 就绪再开（开机后第一次点开不再弹令牌警告）+ 文档与便携包
 ~~~
 
 提交 hash 以 `git log -1` 为准；提交后 `git status --short` 应为空。
 
-本次提交包含：DshLauncher.cs、DshLauncher.exe、PROJECT-REPORT.md、README.md、HANDOVER.md、dist/DSH-Web-启动器/DshLauncher.exe、dist/DSH-Web-Launcher-portable-v1.23.zip。
+本次提交包含：DshLauncher.cs、DshLauncher.exe、PROJECT-REPORT.md、README.md、HANDOVER.md、dist/DSH-Web-启动器/DshLauncher.exe、dist/DSH-Web-Launcher-portable-v1.24.zip。
 
-dist 里旧的 v1.22 / v1.21 / v1.20 / v1.18 / v1.6 zip 保留作历史，未删除。
+dist 里旧的 v1.23 / v1.22 / v1.21 / v1.20 / v1.18 / v1.6 zip 保留作历史，未删除。
 
 ## 4. 已知风险与未完成项
 
 1. B5 未修：非中文 Windows + 中文路径仍依赖 8.3 短名 / ANSI 兜底。
 2. QuitAll 已在 v1.20 后台化：KillDshHosts/WaitPortClosed 在线程池执行，UI 收尾期间保持响应；「停止服务」路径已实机（21:04:08 停止、菜单无卡顿）；「退出并停止」仍未实机触发。
-3. 开页最多等 90 秒（v1.21）：若 dsh web 打印 token 地址晚于 90 秒（机器更慢、MCP 卡住），仍会退回裸地址并提示；此时页面会 401，需要手动补 token。
+3. 开页最多等 90 秒（自动）/ 60 秒（手动，v1.24）：若 dsh web 打印 token 地址晚于上限（机器更慢、MCP 卡住），仍会退回裸地址并提示；此时页面会 401，需要手动补 token。
 4. 3080 被非 dsh 程序占用时仍会被当成「服务已运行」；token 被外部终端重启换掉时缓存地址会过期。
 5. 启动失败快失败路径未实机触发；如果 Process 句柄拿到的不是 cmd（例如以后改成直接起 node），需要重新核对 HasExited 语义。
 6. rebuild 的复制重试是概率性保护；若目标目录被 AV 长时间锁定，仍可能失败，日志会指出 hash mismatch。
-7. dist 里保留 v1.22 / v1.21 / v1.20 / v1.18 / v1.6 旧包；如需清理历史产物要先征得用户同意。
+7. dist 里保留 v1.23 / v1.22 / v1.21 / v1.20 / v1.18 / v1.6 旧包；如需清理历史产物要先征得用户同意。
 8. 关闭态点「启动服务」/ 双击托盘仍有一次 700 ms 真实探测（有意保留：避免误判后拉起第二个 node 撞端口）；后台缓存最多晚约 1 秒反映状态变化。
 9. BootTrace 只写日志、5 分钟自停，会让 launcher.log 每轮多几十行；排查启动时 `Select-String 启动观测`。
+10. 手动开页最多等 60 秒（v1.24）：等待期间重复点击只排队一次；等满仍无 token 才退回裸地址并提示一次。开机后第一次点开的实机验证待下次重启。
 
 ## 5. 下一轮建议
 
 1. 已验收（2026-11-20 21:04，用户确认）：停止服务后划过菜单，胶囊立即加深，不再等半秒。
-2. 在可打断服务的窗口实测：运行中 → 停止 → 重启 → 再停止，确认 UI 不冻结、状态行进入「停止中…」后回「未运行」，并检查 host.pid 清理。
+2. 在可打断服务的窗口实测：运行中 → 停止 → 重启 → 再停止，确认 UI 不冻结、状态行进入「停止中…」后回「未运行」，并检查 host.pid 清理；冷启动窗口内双击图标，确认不再弹令牌提示（v1.24）。
 3. 实测启动失败：临时把 launcher.ini 的 dsh 指向一个立即退出的命令，确认 1 秒级转 Error 且通知带日志尾部；测完恢复配置。
 4. 若要修 B5：改为 ProcessStartInfo 直接起 dsh.cmd，stdout/stderr 重定向，不再生成 cmd 文件。
-5. 版本号规则：v1.23 是当前 exe / 文档 / 便携包版本；README 和 PROJECT-REPORT 已同步。
+5. 版本号规则：v1.24 是当前 exe / 文档 / 便携包版本；README 和 PROJECT-REPORT 已同步。
 
 ## 6. 关键文件
 
-- DshLauncher.cs：托盘、启停、WMI、端口、token 等待与探活、日志尾部、图标合成；2062 行（含 BootTrace 与后台端口探测）。
+- DshLauncher.cs：托盘、启停、WMI、端口、token 等待与探活、手动开页等待、日志尾部、图标合成；2099 行（含 BootTrace 与后台端口探测）。
 - DshMenu.cs：iOS 风格自绘菜单、DPI、两行状态、呼吸球；960 行。
 - rebuild.ps1：编译 → 停旧进程 → Medium 副本（含复制重试）→ 静默重启 → hash/标签自检；122 行。
-- PROJECT-REPORT.md：§5.17 是 v1.23 全面 review；§5.16 是 v1.22 端口探测；§5.15 是 v1.22 BootTrace；§5.14 是 v1.21；§5.13 是 v1.20；§5.11 是 v1.18 review；§5.7 是原推迟项状态。
-- README.md：用户向说明；v1.23 便携包与两行状态说明。
+- PROJECT-REPORT.md：§5.18 是 v1.24 手动开页；§5.17 是 v1.23 全面 review；§5.16 是 v1.22 端口探测；§5.15 是 v1.22 BootTrace；§5.14 是 v1.21；§5.13 是 v1.20；§5.11 是 v1.18 review；§5.7 是原推迟项状态。
+- README.md：用户向说明；v1.24 便携包与两行状态说明。
 - dist\DSH-Web-启动器\：便携包目录（exe / ini / 使用说明 / diagnose.cmd）。
-- dist\DSH-Web-Launcher-portable-v1.23.zip：69,288 字节，4 个文件（exe 135,168 / diagnose.cmd 1,367 / launcher.ini 614 / 使用说明.txt 3,664）。
+- dist\DSH-Web-Launcher-portable-v1.24.zip：69,733 字节，4 个文件（exe 136,192 / diagnose.cmd 1,367 / launcher.ini 614 / 使用说明.txt 3,664）。
 
 ## 7. 快速自检
 
